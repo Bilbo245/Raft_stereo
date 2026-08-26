@@ -1,0 +1,7 @@
+# Use the existing foundation-raft environment when possible.
+# Install a CUDA-enabled PyTorch build separately for real-time inference.
+numpy>=1.24,<3
+opencv-python>=4.8
+scipy>=1.10
+open3d>=0.18
+pyorbbecsdk2==2.1.2

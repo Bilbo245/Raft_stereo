@@ -1,0 +1,19 @@
+{
+  "artifact_format_version": 1,
+  "experiment_id": "E040",
+  "model": "RAFT-Stereo realtime",
+  "weights": "model/raftstereo_best_camera.pth",
+  "weights_sha256": "38a0624e3ca12a6498e52da6ea0b589612e731f87b2da61f4007175530bbdc79",
+  "weights_only": true,
+  "file_size_bytes": 39588989,
+  "parameter_count": 9865568,
+  "inference_iterations": 7,
+  "training_loss": "1.0 * GT + 0.5 * teacher disparity + 10.0 * attention",
+  "fsd_validation_epe_px": 2.31779957221157,
+  "fsd_test_epe_px": 4.62219375012242,
+  "source_checkpoint_sha256": "129fd5d1618c47ac1755e1285c79051a5b4bf86b32d928fc3c515835d31eb5d9",
+  "source_code_git_commit": "ec4eeea292baffc34530eb2275d327fd2e5573fb",
+  "input": "640x480 Y8 repeated to three channels",
+  "output": "positive disparity in pixels",
+  "calibration": "calibration.json"
+}
