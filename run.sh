@@ -26,4 +26,4 @@ if [[ -z "$PYTHON_EXECUTABLE" ]]; then
     exit 1
 fi
 
-exec "$PYTHON_EXECUTABLE" -B run_live_fusion.py "$@"
+exec "$PYTHON_EXECUTABLE" -B run_live_pointcloud.py "$@"
