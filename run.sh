@@ -14,7 +14,7 @@ CANDIDATES+=(
 
 PYTHON_EXECUTABLE=""
 for CANDIDATE in "${CANDIDATES[@]}"; do
-    if "$CANDIDATE" -c "import cv2, numpy, pyorbbecsdk, torch" >/dev/null 2>&1; then
+    if "$CANDIDATE" -c "import cv2, numpy, open3d, pyorbbecsdk, torch" >/dev/null 2>&1; then
         PYTHON_EXECUTABLE="$CANDIDATE"
         break
     fi
@@ -26,4 +26,4 @@ if [[ -z "$PYTHON_EXECUTABLE" ]]; then
     exit 1
 fi
 
-exec "$PYTHON_EXECUTABLE" -B run_camera.py "$@"
+exec "$PYTHON_EXECUTABLE" -B run_live_fusion.py "$@"

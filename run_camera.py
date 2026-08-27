@@ -41,7 +41,7 @@ def parse_args():
     parser.add_argument("--timeout-ms", type=int, default=1000)
     parser.add_argument("--warmup-frames", type=int, default=5)
     parser.add_argument("--no-display", action="store_true")
-    parser.add_argument("--emitter", choices=("on", "off", "unchanged"), default="on")
+    parser.add_argument("--emitter", choices=("on", "off", "unchanged"), default="off")
     return parser.parse_args()
 
 

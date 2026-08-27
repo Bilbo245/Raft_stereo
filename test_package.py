@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+import open3d as o3d
 
 from reconstruction import (
     depth_to_point_cloud,
@@ -12,6 +13,7 @@ from reconstruction import (
     load_calibration,
     write_binary_ply,
 )
+from fusion import integrate_cloud, numpy_to_cloud, register_current_to_previous
 from stereo_runtime import DEFAULT_MODEL_INFO, DEFAULT_WEIGHTS, sha256_file
 
 
@@ -69,6 +71,35 @@ class ReconstructionTests(unittest.TestCase):
 
         model_info = json.loads(DEFAULT_MODEL_INFO.read_text(encoding="utf-8"))
         self.assertEqual(sha256_file(DEFAULT_WEIGHTS), model_info["weights_sha256"])
+
+    def test_identical_cloud_registration_and_voxel_fusion(self):
+        generator = np.random.default_rng(7)
+        points = generator.uniform([-0.3, -0.2, 0.5], [0.3, 0.2, 1.2], (1000, 3))
+        colors = np.full((1000, 3), 128, dtype=np.uint8)
+        previous = numpy_to_cloud(points, colors)
+        current = numpy_to_cloud(points + np.array([0.01, 0.0, 0.0]), colors)
+        registration = register_current_to_previous(
+            current,
+            previous,
+            registration_voxel_m=0.02,
+            max_correspondence_m=0.05,
+            min_fitness=0.8,
+            max_translation_m=0.05,
+            max_rotation_deg=2.0,
+        )
+        self.assertTrue(registration.accepted)
+        self.assertGreater(registration.fitness, 0.95)
+        self.assertAlmostEqual(registration.translation_m, 0.01, delta=0.005)
+
+        fused = integrate_cloud(
+            o3d.geometry.PointCloud(),
+            previous,
+            np.eye(4),
+            map_voxel_m=0.01,
+            max_map_points=2000,
+        )
+        self.assertGreater(len(fused.points), 500)
+        self.assertLessEqual(len(fused.points), 2000)
 
 
 if __name__ == "__main__":

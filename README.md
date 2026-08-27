@@ -6,9 +6,9 @@
 完整训练、消融、验证集和封存测试结果见
 [`docs/FINAL_DISTILLATION_REPORT.md`](docs/FINAL_DISTILLATION_REPORT.md)。
 
-当前实现的是**单帧双目 3D 点云**：每一对同步左右红外图产生一张视差图、一张深度图和一个
-点云。它还不是多帧融合系统；移动相机后若要把多帧合并成一个完整物体，需要下一阶段加入位姿
-估计、点云配准或 SLAM。
+默认入口实现**实时多帧点云融合**：每一对同步左右红外图先产生视差和深度，随后用相邻帧 ICP
+估计相机运动，将点云变换到第一帧坐标系，并用体素降采样融合。实时模式只在内存中显示地图，
+不保存 PNG、NPY 或 PLY。另行保留了单帧保存入口，便于定量实验和排错。
 
 ## 1. 文件结构
 
@@ -21,7 +21,9 @@ Gemini335L_RAFTStereo_3D/
 ├── docs/FINAL_DISTILLATION_REPORT.md  完整蒸馏实验报告
 ├── check_environment.py           环境、哈希和模型加载检查
 ├── run_saved_pair.py              不连接相机的完整离线检查
-├── run_camera.py                  真实相机采集、推理和点云保存
+├── run_live_fusion.py             默认入口：实时融合，只显示、不保存
+├── fusion.py                      ICP 位姿估计和体素地图融合
+├── run_camera.py                  可选入口：逐帧结果保存
 ├── reconstruction.py              视差、深度和点云几何函数
 ├── view_pointcloud.py             Open3D 点云查看器
 ├── MODEL_CARD.md                  权重来源、指标和限制
@@ -85,21 +87,21 @@ python run_saved_pair.py
 python view_pointcloud.py outputs/saved_pair/cloud.ply
 ```
 
-## 4. 运行真实 Gemini 335L
+## 4. 实时显示融合点云（默认）
 
 真实实时实验请使用 USB 3.x 端口和数据线。程序检测到 USB2 时会警告；640x480@30 有时仍能
 取流，但可能丢帧或无法稳定同步，不适合作为正式实验条件。
 
-开始连续运行：
-
-```bash
-python run_camera.py
-```
-
-也可以使用快捷入口：
+直接运行：
 
 ```bash
 ./run.sh
+```
+
+也可以明确调用 Python：
+
+```bash
+python run_live_fusion.py
 ```
 
 在这台电脑上，`run.sh` 会自动找到现有的 `foundation-raft` 环境，因此即使当前终端忘记执行
@@ -109,12 +111,49 @@ python run_camera.py
 PYTHON_BIN=/path/to/conda/env/bin/python ./run.sh
 ```
 
-窗口从左到右显示左红外、视差伪彩色、深度伪彩色。按键：
+程序默认执行以下操作：
 
-- `S`：立即保存当前帧的完整 3D 结果。
-- `Q` 或 `Esc`：停止并安全关闭相机。
+- 关闭 Gemini 红外散斑投射器：`--emitter off`。
+- 使用 RAFT-Stereo 生成每帧深度。
+- 用 ICP 估计当前相机坐标系到上一帧坐标系的变换。
+- 每 3 个成功跟踪帧融合一次，地图以 1 cm 体素降采样。
+- Open3D 窗口实时显示融合点云，不创建新的结果目录。
 
-默认每 30 帧自动保存一次。先做 300 帧实验：
+鼠标左键旋转、滚轮缩放、右键平移。关闭 Open3D 窗口即可停止相机。扫描时要缓慢、连续移动，
+保证相邻帧运动小于默认的 `10 cm / 10°`；过快运动会显示 `icp=REJECT`，该帧不会污染地图。
+
+限制运行 300 帧但仍不保存：
+
+```bash
+./run.sh --frames 300
+```
+
+无窗口诊断（仍然不保存）：
+
+```bash
+./run.sh --no-window --frames 300
+```
+
+常用参数：
+
+- `--min-depth 0.15`：保留的最近深度，单位米。
+- `--max-depth 3.0`：保留的最远深度，单位米。
+- `--point-stride 2`：点云每隔 2 个像素采样一次；改为 1 得到最密点云。
+- `--fusion-every 3`：每 3 个成功跟踪帧融合一次。
+- `--map-voxel 0.01`：融合地图的体素大小，单位米。
+- `--max-map-points 1000000`：内存地图点数上限。
+- `--iterations 7`：RAFT 更新次数；保持 7 才与实验报告一致。
+- `--emitter on/off/unchanged`：开启、关闭或不修改红外投射器。
+
+关闭散斑会使无纹理区域更难匹配。本机诊断中，有效深度比例从开启散斑时约 60% 降至关闭后的
+约 48%。如果场景本身纹理很少、融合质量明显下降，可用 `./run.sh --emitter on` 做对照。
+
+当前融合是相邻帧 ICP + 体素地图，不包含 IMU、回环检测和全局图优化。长距离移动后可能累计
+漂移，因此它适合第一阶段的小范围物体/桌面扫描，不能等同于完整 SLAM。
+
+## 5. 可选：保存单帧结果
+
+实时融合默认不保存。需要保留原始图、深度和单帧 PLY 做定量实验时，使用原来的保存入口：
 
 ```bash
 python run_camera.py \
@@ -123,21 +162,7 @@ python run_camera.py \
   --output outputs/known_plane_0500mm
 ```
 
-无显示器运行：
-
-```bash
-python run_camera.py --no-display --frames 300 --save-every 30
-```
-
-常用参数：
-
-- `--min-depth 0.15`：保留的最近深度，单位米。
-- `--max-depth 5.0`：保留的最远深度，单位米。
-- `--point-stride 2`：点云每隔 2 个像素采样一次；改为 1 得到最密点云。
-- `--iterations 7`：RAFT 更新次数；保持 7 才与实验报告一致。
-- `--emitter on/off/unchanged`：开启、关闭或不修改红外投射器。
-
-## 5. 每个保存目录的内容
+该模式现在也默认关闭散斑；需要开启时添加 `--emitter on`。每个保存目录包含：
 
 ```text
 frame_000000/
